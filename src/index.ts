@@ -1,0 +1,73 @@
+import { Hono } from "hono";
+import { cors } from "hono/cors";
+import { HTTPException } from "hono/http-exception";
+import type { Bindings } from "./env";
+import { getAllowedOrigins } from "./env";
+import { ApiError } from "./lib/errors";
+import analyticsRoute from "./routes/analytics";
+import authRoute from "./routes/auth";
+import botRoute from "./routes/bot";
+import changelogsRoute from "./routes/changelogs";
+import leaderboardRoute from "./routes/leaderboard";
+import usersRoute from "./routes/users";
+import watchTimeRoute from "./routes/watchTime";
+
+const app = new Hono<{ Bindings: Bindings }>();
+
+app.use(
+    "*",
+    cors({
+        origin: (origin, c) => {
+            const allowed = getAllowedOrigins(c.env.ALLOWED_ORIGINS);
+            const extensionOrigins = [
+                "chrome-extension://",
+                "moz-extension://",
+            ];
+            if (allowed.includes(origin)) return origin;
+            if (extensionOrigins.some((ext) => origin.startsWith(ext)))
+                return origin;
+            return allowed[0];
+        },
+        allowHeaders: [
+            "Content-Type",
+            "Authorization",
+            "X-Bot-Api-Key",
+            "X-Admin-Api-Key",
+        ],
+        allowMethods: ["GET", "POST", "PATCH", "OPTIONS"],
+        maxAge: 86400,
+        credentials: true,
+    }),
+);
+
+app.onError((err, c) => {
+    if (err instanceof ApiError) {
+        return err.toResponse();
+    }
+    if (err instanceof HTTPException) {
+        return c.json(
+            { error: { code: "HTTP_ERROR", message: err.message } },
+            err.status,
+        );
+    }
+    console.error("Unhandled error:", err);
+    return c.json(
+        { error: { code: "INTERNAL_ERROR", message: "Internal server error" } },
+        500,
+    );
+});
+
+app.get("/v1/health", (c) => {
+    return c.json({ status: "ok", timestamp: new Date().toISOString() });
+});
+
+app.route("/v1/auth", authRoute);
+app.route("/v1/users", usersRoute);
+app.route("/v1/watch-time", watchTimeRoute);
+app.route("/v1/leaderboard", leaderboardRoute);
+app.route("/v1/analytics", analyticsRoute);
+app.route("/v1/stats", analyticsRoute);
+app.route("/v1/changelogs", changelogsRoute);
+app.route("/v1/bot", botRoute);
+
+export default app;

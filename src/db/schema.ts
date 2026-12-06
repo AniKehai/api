@@ -1,0 +1,128 @@
+import {
+    boolean,
+    index,
+    integer,
+    jsonb,
+    pgTable,
+    primaryKey,
+    serial,
+    text,
+    timestamp,
+    uuid,
+} from "drizzle-orm/pg-core";
+
+export const users = pgTable(
+    "users",
+    {
+        discordId: text("discord_id").primaryKey(),
+        username: text("username").notNull(),
+        globalName: text("global_name"),
+        avatarHash: text("avatar_hash"),
+        leaderboardOptIn: boolean("leaderboard_opt_in").notNull().default(true),
+        isGuildMember: boolean("is_guild_member").notNull().default(false),
+        guildCheckedAt: timestamp("guild_checked_at", { withTimezone: true }),
+        lastSyncedAt: timestamp("last_synced_at", { withTimezone: true }),
+        createdAt: timestamp("created_at", { withTimezone: true })
+            .defaultNow()
+            .notNull(),
+        updatedAt: timestamp("updated_at", { withTimezone: true })
+            .defaultNow()
+            .notNull(),
+    },
+    (table) => ({
+        guildMemberIdx: index("users_guild_member_idx").on(table.isGuildMember),
+        optInIdx: index("users_opt_in_idx").on(table.leaderboardOptIn),
+    }),
+);
+
+export const userWatchStats = pgTable(
+    "user_watch_stats",
+    {
+        discordId: text("discord_id")
+            .notNull()
+            .references(() => users.discordId, { onDelete: "cascade" }),
+        periodType: text("period_type", {
+            enum: ["daily", "weekly", "monthly", "all_time"],
+        }).notNull(),
+        periodKey: text("period_key").notNull(),
+        watchSeconds: integer("watch_seconds").notNull().default(0),
+        updatedAt: timestamp("updated_at", { withTimezone: true })
+            .defaultNow()
+            .notNull(),
+    },
+    (table) => ({
+        pk: primaryKey({
+            columns: [table.discordId, table.periodType, table.periodKey],
+        }),
+        leaderboardIdx: index("user_watch_stats_leaderboard_idx").on(
+            table.periodType,
+            table.periodKey,
+            table.watchSeconds,
+        ),
+    }),
+);
+
+export const installHeartbeats = pgTable(
+    "install_heartbeats",
+    {
+        installId: uuid("install_id").primaryKey().defaultRandom(),
+        browser: text("browser"),
+        extensionVersion: text("extension_version"),
+        os: text("os"),
+        lastSite: text("last_site"),
+        lastSeenAt: timestamp("last_seen_at", { withTimezone: true })
+            .defaultNow()
+            .notNull(),
+        createdAt: timestamp("created_at", { withTimezone: true })
+            .defaultNow()
+            .notNull(),
+    },
+    (table) => ({
+        lastSeenIdx: index("install_heartbeats_last_seen_idx").on(
+            table.lastSeenAt,
+        ),
+    }),
+);
+
+export const dailyActiveInstalls = pgTable(
+    "daily_active_installs",
+    {
+        installId: uuid("install_id").notNull(),
+        dateUtc: text("date_utc").notNull(),
+    },
+    (table) => ({
+        pk: primaryKey({ columns: [table.installId, table.dateUtc] }),
+        dateIdx: index("daily_active_installs_date_idx").on(table.dateUtc),
+    }),
+);
+
+export const changelogs = pgTable(
+    "changelogs",
+    {
+        id: serial("id").primaryKey(),
+        version: text("version").unique().notNull(),
+        title: text("title").notNull(),
+        publishedAt: timestamp("published_at", { withTimezone: true })
+            .defaultNow()
+            .notNull(),
+        changes: jsonb("changes")
+            .$type<{ added: string[]; fixed: string[]; improved: string[] }>()
+            .notNull(),
+    },
+    (table) => ({
+        publishedAtIdx: index("changelogs_published_at_idx").on(
+            table.publishedAt,
+        ),
+    }),
+);
+
+export type User = typeof users.$inferSelect;
+export type NewUser = typeof users.$inferInsert;
+export type UserWatchStat = typeof userWatchStats.$inferSelect;
+export type NewUserWatchStat = typeof userWatchStats.$inferInsert;
+export type InstallHeartbeat = typeof installHeartbeats.$inferSelect;
+export type NewInstallHeartbeat = typeof installHeartbeats.$inferInsert;
+export type DailyActiveInstall = typeof dailyActiveInstalls.$inferSelect;
+export type NewDailyActiveInstall = typeof dailyActiveInstalls.$inferInsert;
+export type Changelog = typeof changelogs.$inferSelect;
+export type NewChangelog = typeof changelogs.$inferInsert;

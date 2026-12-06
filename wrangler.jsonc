@@ -1,0 +1,22 @@
+{
+    "$schema": "node_modules/wrangler/config-schema.json",
+    "name": "api",
+    "main": "src/index.ts",
+    "compatibility_date": "2026-12-06",
+    "compatibility_flags": ["nodejs_compat"],
+    "workers_dev": true,
+    "preview_urls": false,
+    "hyperdrive": [
+        {
+            "binding": "HYPERDRIVE",
+            "id": "f6004200a24542f79cdebb25fc9ec9f1"
+        }
+    ],
+    "vars": {
+        "ALLOWED_ORIGINS": "https://anikehai.vercel.app,http://localhost:5173,http://localhost:3000",
+        "DISCORD_GUILD_ID": "1556989107261931520",
+        "DISCORD_INVITE_URL": "https://discord.gg/3MBMWCJs8d",
+        "LEADERBOARD_DEFAULT_LIMIT": "10",
+        "LEADERBOARD_MAX_LIMIT": "20"
+    }
+}

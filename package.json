@@ -1,0 +1,30 @@
+{
+    "name": "anikehai-api",
+    "type": "module",
+    "scripts": {
+        "dev": "bun --env-file=.dev.vars wrangler dev",
+        "deploy": "wrangler deploy",
+        "typegen": "wrangler types",
+        "lint": "bunx biome check",
+        "lint:fix": "bunx biome check --write",
+        "typecheck": "tsc --noEmit",
+        "validate": "bun run lint && bun run typecheck",
+        "db:generate": "drizzle-kit generate",
+        "db:migrate": "bun --env-file=.dev.vars drizzle-kit migrate"
+    },
+    "dependencies": {
+        "hono": "^4.13.23",
+        "@hono/zod-validator": "^0.9.1",
+        "zod": "^4.6.7",
+        "drizzle-orm": "^0.45.4",
+        "pg": "^8.23.1",
+        "jose": "^6.3.0"
+    },
+    "devDependencies": {
+        "@biomejs/biome": "^2.6.10",
+        "@types/pg": "^8.23.1",
+        "drizzle-kit": "^0.31.11",
+        "typescript": "^7.0.2",
+        "wrangler": "^4.171.0"
+    }
+}

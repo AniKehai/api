@@ -1,0 +1,15 @@
+# dependencies
+node_modules/
+
+# local dev
+.dev.vars
+.wrangler
+
+# build output
+dist/
+
+# drizzle migrations
+drizzle/
+
+# OS
+.DS_Store
