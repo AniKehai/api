@@ -33,19 +33,17 @@ export async function verifyJwt(env: Bindings, token: string): Promise<string> {
     return sub;
 }
 
-async function timingSafeEqual(a: string, b: string): Promise<boolean> {
+function timingSafeEqual(a: string, b: string): boolean {
     const encoder = new TextEncoder();
     const aBytes = encoder.encode(a);
     const bBytes = encoder.encode(b);
-    if (aBytes.length !== bBytes.length) {
+    if (aBytes.byteLength !== bBytes.byteLength) {
         return false;
     }
-    // timingSafeEqual exists at runtime but not in TypeScript DOM types
-    return (
-        crypto as unknown as {
-            timingSafeEqual: (a: Uint8Array, b: Uint8Array) => boolean;
-        }
-    ).timingSafeEqual(aBytes, bBytes);
+    const subtle = crypto.subtle as SubtleCrypto & {
+        timingSafeEqual: (a: ArrayBufferView, b: ArrayBufferView) => boolean;
+    };
+    return subtle.timingSafeEqual(aBytes, bBytes);
 }
 
 export const requireUserJwt = async (
@@ -71,7 +69,7 @@ export const requireBotKey = async (
     next: Next,
 ) => {
     const key = c.req.header("X-Bot-Api-Key");
-    if (!key || !(await timingSafeEqual(key, c.env.BOT_API_KEY))) {
+    if (!key || !timingSafeEqual(key, c.env.BOT_API_KEY)) {
         throw new ForbiddenError("Invalid bot API key");
     }
     return next();
@@ -82,7 +80,7 @@ export const requireAdminKey = async (
     next: Next,
 ) => {
     const key = c.req.header("X-Admin-Api-Key");
-    if (!key || !(await timingSafeEqual(key, c.env.ADMIN_API_KEY))) {
+    if (!key || !timingSafeEqual(key, c.env.ADMIN_API_KEY)) {
         throw new ForbiddenError("Invalid admin API key");
     }
     return next();
