@@ -67,7 +67,9 @@ analyticsRoute.post(
     },
 );
 
-analyticsRoute.get("/stats", async (c) => {
+export async function getPublicStatsHandler(
+    c: Context<{ Bindings: Bindings }>,
+) {
     const env = c.env;
 
     const data = await withDb(env, async (db: Db) => {
@@ -99,6 +101,8 @@ analyticsRoute.get("/stats", async (c) => {
 
     c.header("Cache-Control", "public, max-age=60");
     return c.json(data);
-});
+}
+
+analyticsRoute.get("/stats", getPublicStatsHandler);
 
 export default analyticsRoute;

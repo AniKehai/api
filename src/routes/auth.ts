@@ -11,7 +11,7 @@ import {
     type DiscordUser,
     fetchDiscordUser,
 } from "../lib/discord";
-import { InternalError, UnauthorizedError } from "../lib/errors";
+import { UnauthorizedError } from "../lib/errors";
 
 const authRoute = new Hono<{ Bindings: Bindings }>();
 
@@ -48,20 +48,21 @@ authRoute.post("/discord", zValidator("json", discordAuthSchema), async (c) => {
             .where(eq(schema.users.discordId, discordUser.id))
             .limit(1);
 
-        if (existing.length > 0) {
-            const existingUser = existing.at(0);
-            if (!existingUser) {
-                throw new InternalError(
-                    "Unexpected error: existing user not found",
-                );
-            }
+        const existingUser = existing.at(0);
+        const effectiveOptIn = existingUser
+            ? existingUser.leaderboardOptIn
+            : true;
+        const effectiveGuildMember =
+            isGuildMember ?? existingUser?.isGuildMember ?? false;
+
+        if (existingUser) {
             await db
                 .update(schema.users)
                 .set({
                     username: discordUser.username,
                     globalName: discordUser.global_name,
                     avatarHash: discordUser.avatar,
-                    isGuildMember: isGuildMember ?? existingUser.isGuildMember,
+                    isGuildMember: effectiveGuildMember,
                     guildCheckedAt:
                         isGuildMember !== null
                             ? new Date()
@@ -75,7 +76,7 @@ authRoute.post("/discord", zValidator("json", discordAuthSchema), async (c) => {
                 username: discordUser.username,
                 globalName: discordUser.global_name,
                 avatarHash: discordUser.avatar,
-                isGuildMember: isGuildMember ?? false,
+                isGuildMember: effectiveGuildMember,
                 guildCheckedAt: isGuildMember !== null ? new Date() : null,
             });
         }
@@ -88,8 +89,8 @@ authRoute.post("/discord", zValidator("json", discordAuthSchema), async (c) => {
                 username: discordUser.username,
                 globalName: discordUser.global_name,
                 avatarUrl,
-                leaderboardOptIn: true,
-                isGuildMember: isGuildMember ?? false,
+                leaderboardOptIn: effectiveOptIn,
+                isGuildMember: effectiveGuildMember,
             },
         };
     });

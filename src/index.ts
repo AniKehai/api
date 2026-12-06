@@ -4,7 +4,7 @@ import { HTTPException } from "hono/http-exception";
 import type { Bindings } from "./env";
 import { getAllowedOrigins } from "./env";
 import { ApiError } from "./lib/errors";
-import analyticsRoute from "./routes/analytics";
+import analyticsRoute, { getPublicStatsHandler } from "./routes/analytics";
 import authRoute from "./routes/auth";
 import botRoute from "./routes/bot";
 import changelogsRoute from "./routes/changelogs";
@@ -66,7 +66,7 @@ app.route("/v1/users", usersRoute);
 app.route("/v1/watch-time", watchTimeRoute);
 app.route("/v1/leaderboard", leaderboardRoute);
 app.route("/v1/analytics", analyticsRoute);
-app.route("/v1/stats", analyticsRoute);
+app.get("/v1/stats", getPublicStatsHandler);
 app.route("/v1/changelogs", changelogsRoute);
 app.route("/v1/bot", botRoute);
 

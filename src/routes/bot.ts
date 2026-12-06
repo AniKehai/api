@@ -62,8 +62,8 @@ const memberSyncSchema = z.object({
     discordId: z.string().min(1),
     isGuildMember: z.boolean(),
     username: z.string().optional(),
-    globalName: z.string().optional(),
-    avatarHash: z.string().optional(),
+    globalName: z.string().nullable().optional(),
+    avatarHash: z.string().nullable().optional(),
 });
 
 botRoute.get("/users/:discordId/stats", async (c) => {
@@ -137,9 +137,9 @@ botRoute.post(
                         isGuildMember,
                         guildCheckedAt: now,
                         updatedAt: now,
-                        ...(username && { username }),
-                        ...(globalName && { globalName }),
-                        ...(avatarHash && { avatarHash }),
+                        ...(username !== undefined && { username }),
+                        ...(globalName !== undefined && { globalName }),
+                        ...(avatarHash !== undefined && { avatarHash }),
                     })
                     .where(eq(schema.users.discordId, discordId));
             } else {
