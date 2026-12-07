@@ -162,6 +162,55 @@ const reconcileSchema = z.object({
     memberIds: z.array(z.string()).min(1),
 });
 
+botRoute.get("/members/watch-time", async (c) => {
+    const env = c.env;
+
+    const members = await withDb(env, async (db: Db) => {
+        const users = await db
+            .select({
+                discordId: schema.users.discordId,
+            })
+            .from(schema.users)
+            .where(
+                and(
+                    eq(schema.users.isGuildMember, true),
+                    eq(schema.users.leaderboardOptIn, true),
+                ),
+            );
+
+        const userIds = users.map((u) => u.discordId);
+
+        if (userIds.length === 0) {
+            return [];
+        }
+
+        const stats = await db
+            .select({
+                discordId: schema.userWatchStats.discordId,
+                watchSeconds: schema.userWatchStats.watchSeconds,
+            })
+            .from(schema.userWatchStats)
+            .where(
+                and(
+                    eq(schema.userWatchStats.periodType, "all_time"),
+                    eq(schema.userWatchStats.periodKey, "all_time"),
+                    inArray(schema.userWatchStats.discordId, userIds),
+                ),
+            );
+
+        const statsMap = new Map(
+            stats.map((s) => [s.discordId, s.watchSeconds]),
+        );
+
+        return userIds.map((discordId) => ({
+            discordId,
+            allTimeWatchSeconds: statsMap.get(discordId) ?? 0,
+        }));
+    });
+
+    return c.json({ members });
+});
+
 botRoute.post(
     "/members/reconcile",
     zValidator("json", reconcileSchema),

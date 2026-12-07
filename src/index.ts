@@ -9,6 +9,7 @@ import authRoute from "./routes/auth";
 import botRoute from "./routes/bot";
 import changelogsRoute from "./routes/changelogs";
 import leaderboardRoute from "./routes/leaderboard";
+import sitesRoute from "./routes/sites";
 import usersRoute from "./routes/users";
 import watchTimeRoute from "./routes/watchTime";
 
@@ -69,5 +70,6 @@ app.route("/v1/analytics", analyticsRoute);
 app.get("/v1/stats", getPublicStatsHandler);
 app.route("/v1/changelogs", changelogsRoute);
 app.route("/v1/bot", botRoute);
+app.route("/v1", sitesRoute);
 
 export default app;

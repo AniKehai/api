@@ -326,6 +326,80 @@ await runStep(
     },
 );
 
+// 8. New Endpoints (Phase 2)
+await runStep("GET /v1/sites -> 200 with 14 supported sites", async () => {
+    const res = await fetch(`${API_URL}/v1/sites`);
+    const body = (await res.json()) as {
+        sites?: Array<{ key: string; displayName: string; domains: string[] }>;
+    };
+    assert(res.status === 200, `Expected 200, got ${res.status}`);
+    assert(
+        Array.isArray(body.sites) && body.sites.length === 14,
+        `Expected 14 sites, got ${body.sites?.length ?? 0}`,
+    );
+
+    const expectedKeys = [
+        "anigum",
+        "anikoto",
+        "animepahe",
+        "animex",
+        "aniwatch",
+        "aniwave",
+        "banime",
+        "hianime",
+        "kaa",
+        "miruro-v2",
+        "miruro",
+        "myanimex",
+        "reanime",
+        "voiranime",
+    ];
+    const actualKeys = (body.sites ?? []).map((s) => s.key).sort();
+    assert(
+        JSON.stringify(actualKeys) === JSON.stringify(expectedKeys.sort()),
+        `Site keys mismatch. Expected: ${expectedKeys.join(", ")}, Got: ${actualKeys.join(", ")}`,
+    );
+});
+
+await runStep(
+    "GET /v1/bot/members/watch-time without bot key -> 403",
+    async () => {
+        const res = await fetch(`${API_URL}/v1/bot/members/watch-time`);
+        assert(res.status === 403, `Expected 403, got ${res.status}`);
+    },
+);
+
+await runStep(
+    "GET /v1/bot/members/watch-time with bot key -> 200 with test user",
+    async () => {
+        const res = await fetch(`${API_URL}/v1/bot/members/watch-time`, {
+            headers: { "X-Bot-Api-Key": BOT_API_KEY },
+        });
+        const body = (await res.json()) as {
+            members?: Array<{ discordId: string; allTimeWatchSeconds: number }>;
+        };
+        assert(res.status === 200, `Expected 200, got ${res.status}`);
+        assert(
+            Array.isArray(body.members),
+            `Expected members array, got ${JSON.stringify(body)}`,
+        );
+
+        const testUser = body.members?.find(
+            (m) => m.discordId === TEST_USER_ID,
+        );
+        assert(
+            testUser !== undefined,
+            `Test user ${TEST_USER_ID} missing from watch-time list`,
+        );
+        if (testUser) {
+            assert(
+                testUser.allTimeWatchSeconds >= 120,
+                `Expected test user to have >= 120s all-time, got ${testUser.allTimeWatchSeconds}`,
+            );
+        }
+    },
+);
+
 console.log(`\nSummary: ${passed} passed, ${failed} failed`);
 if (failed > 0) {
     process.exit(1);
