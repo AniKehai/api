@@ -81,21 +81,21 @@ export async function getPublicStatsHandler(
         const [dauResult, wauResult] = await Promise.all([
             db
                 .select({
-                    count: sql<number>`count(distinct ${schema.dailyActiveInstalls.installId})`,
+                    count: sql<number>`count(distinct ${schema.dailyActiveInstalls.installId})::int`,
                 })
                 .from(schema.dailyActiveInstalls)
                 .where(eq(schema.dailyActiveInstalls.dateUtc, today)),
             db
                 .select({
-                    count: sql<number>`count(distinct ${schema.dailyActiveInstalls.installId})`,
+                    count: sql<number>`count(distinct ${schema.dailyActiveInstalls.installId})::int`,
                 })
                 .from(schema.dailyActiveInstalls)
                 .where(gte(schema.dailyActiveInstalls.dateUtc, weekAgoKey)),
         ]);
 
         return {
-            dailyActiveUsers: dauResult[0]?.count ?? 0,
-            weeklyActiveUsers: wauResult[0]?.count ?? 0,
+            dailyActiveUsers: Number(dauResult[0]?.count ?? 0),
+            weeklyActiveUsers: Number(wauResult[0]?.count ?? 0),
         };
     });
 

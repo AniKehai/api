@@ -59,7 +59,7 @@ async function getUserPeriodStat(
     let rank: number | null = null;
     if (watchSeconds > 0) {
         const rankResult = await db
-            .select({ count: sql<number>`count(*)` })
+            .select({ count: sql<number>`count(*)::int` })
             .from(schema.userWatchStats)
             .innerJoin(
                 schema.users,
@@ -74,7 +74,7 @@ async function getUserPeriodStat(
                     sql`${schema.userWatchStats.watchSeconds} > ${watchSeconds}`,
                 ),
             );
-        rank = (rankResult[0]?.count ?? 0) + 1;
+        rank = Number(rankResult[0]?.count ?? 0) + 1;
     }
 
     return { periodKey, watchSeconds, rank };
