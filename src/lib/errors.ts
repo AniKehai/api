@@ -67,12 +67,6 @@ export class BadRequestError extends ApiError {
     }
 }
 
-export class InternalError extends ApiError {
-    constructor(message = "Internal server error", details?: unknown) {
-        super("INTERNAL_ERROR", message, 500, details);
-    }
-}
-
 const rateLimitMap = new Map<string, number[]>();
 
 export function checkRateLimit(

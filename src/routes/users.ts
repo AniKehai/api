@@ -1,13 +1,13 @@
 import { zValidator } from "@hono/zod-validator";
-import { and, eq, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { type Db, schema, withDb } from "../db";
+import { getUserStats } from "../db/userStats";
 import type { Bindings } from "../env";
 import { requireUserJwt } from "../lib/auth";
 import { buildDiscordAvatarUrl, checkGuildMembership } from "../lib/discord";
 import { NotFoundError } from "../lib/errors";
-import { getPeriodKey, type PeriodType } from "../lib/stats";
 import "../types";
 
 const usersRoute = new Hono<{ Bindings: Bindings }>();
@@ -35,50 +35,6 @@ usersRoute.patch(
         return c.json({ leaderboardOptIn });
     },
 );
-
-async function getUserPeriodStat(
-    db: Db,
-    userId: string,
-    periodType: PeriodType,
-    periodKey: string,
-): Promise<{ periodKey: string; watchSeconds: number; rank: number | null }> {
-    const stat = await db
-        .select()
-        .from(schema.userWatchStats)
-        .where(
-            and(
-                eq(schema.userWatchStats.discordId, userId),
-                eq(schema.userWatchStats.periodType, periodType),
-                eq(schema.userWatchStats.periodKey, periodKey),
-            ),
-        )
-        .limit(1);
-
-    const watchSeconds = stat[0]?.watchSeconds ?? 0;
-
-    let rank: number | null = null;
-    if (watchSeconds > 0) {
-        const rankResult = await db
-            .select({ count: sql<number>`count(*)::int` })
-            .from(schema.userWatchStats)
-            .innerJoin(
-                schema.users,
-                eq(schema.userWatchStats.discordId, schema.users.discordId),
-            )
-            .where(
-                and(
-                    eq(schema.userWatchStats.periodType, periodType),
-                    eq(schema.userWatchStats.periodKey, periodKey),
-                    eq(schema.users.leaderboardOptIn, true),
-                    eq(schema.users.isGuildMember, true),
-                    sql`${schema.userWatchStats.watchSeconds} > ${watchSeconds}`,
-                ),
-            );
-        rank = Number(rankResult[0]?.count ?? 0) + 1;
-    }
-
-    return { periodKey, watchSeconds, rank };
-}
 
 usersRoute.get("/me/stats", requireUserJwt, async (c) => {
     const userId = c.get("userId");
@@ -126,28 +82,24 @@ usersRoute.get("/me/stats", requireUserJwt, async (c) => {
                 isGuildMember: false,
                 leaderboardOptIn: u.leaderboardOptIn,
                 stats: null,
+                user: {
+                    discordId: u.discordId,
+                    username: u.username,
+                    globalName: u.globalName,
+                    avatarUrl: buildDiscordAvatarUrl(userId, u.avatarHash),
+                },
                 inviteUrl: env.DISCORD_INVITE_URL,
             };
         }
 
-        const dailyKey = getPeriodKey("daily", now);
-        const weeklyKey = getPeriodKey("weekly", now);
-        const monthlyKey = getPeriodKey("monthly", now);
-
-        const [daily, weekly, monthly, allTime] = await Promise.all([
-            getUserPeriodStat(db, userId, "daily", dailyKey),
-            getUserPeriodStat(db, userId, "weekly", weeklyKey),
-            getUserPeriodStat(db, userId, "monthly", monthlyKey),
-            getUserPeriodStat(db, userId, "all_time", "all_time"),
-        ]);
-
+        const stats = await getUserStats(db, userId, now);
         const avatarUrl = buildDiscordAvatarUrl(userId, u.avatarHash);
 
         return {
             isGuildMember: true,
             leaderboardOptIn: u.leaderboardOptIn,
             inviteUrl: null,
-            stats: { daily, weekly, monthly, allTime },
+            stats,
             user: {
                 discordId: u.discordId,
                 username: u.username,

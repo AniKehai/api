@@ -1,5 +1,7 @@
+import { sql } from "drizzle-orm";
 import {
     boolean,
+    check,
     index,
     integer,
     jsonb,
@@ -116,13 +118,36 @@ export const changelogs = pgTable(
     }),
 );
 
-export type User = typeof users.$inferSelect;
-export type NewUser = typeof users.$inferInsert;
-export type UserWatchStat = typeof userWatchStats.$inferSelect;
-export type NewUserWatchStat = typeof userWatchStats.$inferInsert;
-export type InstallHeartbeat = typeof installHeartbeats.$inferSelect;
-export type NewInstallHeartbeat = typeof installHeartbeats.$inferInsert;
-export type DailyActiveInstall = typeof dailyActiveInstalls.$inferSelect;
-export type NewDailyActiveInstall = typeof dailyActiveInstalls.$inferInsert;
-export type Changelog = typeof changelogs.$inferSelect;
-export type NewChangelog = typeof changelogs.$inferInsert;
+export const faqs = pgTable("faqs", {
+    id: serial("id").primaryKey(),
+    question: text("question").notNull(),
+    answer: text("answer").notNull(),
+    sortOrder: integer("sort_order").notNull().default(0),
+});
+export const sites = pgTable("sites", {
+    key: text("key").primaryKey(),
+    displayName: text("display_name").notNull(),
+    domains: jsonb("domains").$type<string[]>().notNull(),
+});
+export const announcement = pgTable(
+    "announcement",
+    {
+        id: integer("id").primaryKey(),
+        message: text("message").notNull(),
+        level: text("level", {
+            enum: ["info", "warning", "success"],
+        }).notNull(),
+        href: text("href"),
+        active: boolean("active").notNull(),
+        updatedAt: timestamp("updated_at", { withTimezone: true })
+            .defaultNow()
+            .notNull(),
+    },
+    (table) => [
+        check("announcement_singleton", sql`${table.id} = 1`),
+        check(
+            "announcement_level",
+            sql`${table.level} IN ('info','warning','success')`,
+        ),
+    ],
+);

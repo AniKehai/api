@@ -1,6 +1,7 @@
 import { zValidator } from "@hono/zod-validator";
 import { desc } from "drizzle-orm";
 import { Hono } from "hono";
+import { etag } from "hono/etag";
 import { z } from "zod";
 import { type Db, schema, withDb } from "../db";
 import type { Bindings } from "../env";
@@ -27,36 +28,37 @@ const querySchema = z.object({
     limit: z.coerce.number().int().min(1).max(50).default(10),
 });
 
-changelogsRoute.get("/", zValidator("query", querySchema), async (c) => {
-    const { limit } = c.req.valid("query");
-    const env = c.env;
+changelogsRoute.get(
+    "/",
+    etag(),
+    zValidator("query", querySchema),
+    async (c) => {
+        const { limit } = c.req.valid("query");
+        const env = c.env;
 
-    const data = await withDb(env, async (db: Db) => {
-        const rows = await db
-            .select()
-            .from(schema.changelogs)
-            .orderBy(desc(schema.changelogs.publishedAt))
-            .limit(limit);
+        const data = await withDb(env, async (db: Db) => {
+            const rows = await db
+                .select()
+                .from(schema.changelogs)
+                .orderBy(
+                    desc(schema.changelogs.publishedAt),
+                    desc(schema.changelogs.id),
+                )
+                .limit(limit);
 
-        return rows.map((row) => ({
-            id: row.id,
-            version: row.version,
-            title: row.title,
-            publishedAt: row.publishedAt.toISOString(),
-            changes: row.changes,
-        }));
-    });
+            return rows.map((row) => ({
+                id: row.id,
+                version: row.version,
+                title: row.title,
+                publishedAt: row.publishedAt.toISOString(),
+                changes: row.changes,
+            }));
+        });
 
-    const etag = `"changelogs-${data.length}-${data[0]?.id ?? 0}"`;
-    c.header("ETag", etag);
-    c.header("Cache-Control", "public, max-age=300");
-
-    if (c.req.header("If-None-Match") === etag) {
-        return c.newResponse(null, 304);
-    }
-
-    return c.json(data);
-});
+        c.header("Cache-Control", "public, max-age=300");
+        return c.json(data);
+    },
+);
 
 changelogsRoute.post(
     "/",

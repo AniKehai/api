@@ -1,0 +1,34 @@
+import { asc, eq } from "drizzle-orm";
+import { Hono } from "hono";
+import { schema, withDb } from "../db";
+import type { Bindings } from "../env";
+
+const content = new Hono<{ Bindings: Bindings }>();
+content.get("/sites", async (c) => {
+    const sites = await withDb(c.env, (db) =>
+        db.select().from(schema.sites).orderBy(asc(schema.sites.key)),
+    );
+    return c.json({ sites }, 200, { "Cache-Control": "public, max-age=300" });
+});
+content.get("/faqs", async (c) => {
+    const faqs = await withDb(c.env, (db) =>
+        db
+            .select()
+            .from(schema.faqs)
+            .orderBy(asc(schema.faqs.sortOrder), asc(schema.faqs.id)),
+    );
+    return c.json({ faqs }, 200, { "Cache-Control": "public, max-age=300" });
+});
+content.get("/announcement", async (c) => {
+    const [announcement] = await withDb(c.env, (db) =>
+        db
+            .select()
+            .from(schema.announcement)
+            .where(eq(schema.announcement.active, true))
+            .limit(1),
+    );
+    return c.json({ announcement: announcement ?? null }, 200, {
+        "Cache-Control": "public, max-age=60",
+    });
+});
+export default content;

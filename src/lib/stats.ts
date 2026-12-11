@@ -11,7 +11,6 @@ export function getWeeklyKey(date = new Date()): string {
     const diff = (day + 6) % 7;
     d.setUTCDate(d.getUTCDate() - diff);
     const year = d.getUTCFullYear();
-    const _week = Math.ceil((d.getUTCDate() + 6) / 7);
     const firstThursday = new Date(Date.UTC(year, 0, 4));
     const weekNumber = Math.ceil(
         ((d.getTime() - firstThursday.getTime()) / 86400000 +

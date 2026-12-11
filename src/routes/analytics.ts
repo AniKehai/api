@@ -1,5 +1,5 @@
 import { zValidator } from "@hono/zod-validator";
-import { eq, gte, sql } from "drizzle-orm";
+import { gte, sql } from "drizzle-orm";
 import type { Context } from "hono";
 import { Hono } from "hono";
 import { z } from "zod";
@@ -78,31 +78,18 @@ export async function getPublicStatsHandler(
         weekAgo.setUTCDate(weekAgo.getUTCDate() - 6);
         const weekAgoKey = getDailyKey(weekAgo);
 
-        const [dauResult, wauResult] = await Promise.all([
-            db
-                .select({
-                    count: sql<number>`count(distinct ${schema.dailyActiveInstalls.installId})::int`,
-                })
-                .from(schema.dailyActiveInstalls)
-                .where(eq(schema.dailyActiveInstalls.dateUtc, today)),
-            db
-                .select({
-                    count: sql<number>`count(distinct ${schema.dailyActiveInstalls.installId})::int`,
-                })
-                .from(schema.dailyActiveInstalls)
-                .where(gte(schema.dailyActiveInstalls.dateUtc, weekAgoKey)),
-        ]);
-
-        return {
-            dailyActiveUsers: Number(dauResult[0]?.count ?? 0),
-            weeklyActiveUsers: Number(wauResult[0]?.count ?? 0),
-        };
+        const [totals] = await db
+            .select({
+                dailyActiveUsers: sql<number>`count(*) filter (where ${schema.dailyActiveInstalls.dateUtc} = ${today})::int`,
+                weeklyActiveUsers: sql<number>`count(distinct ${schema.dailyActiveInstalls.installId})::int`,
+            })
+            .from(schema.dailyActiveInstalls)
+            .where(gte(schema.dailyActiveInstalls.dateUtc, weekAgoKey));
+        return totals;
     });
 
     c.header("Cache-Control", "public, max-age=60");
     return c.json(data);
 }
-
-analyticsRoute.get("/stats", getPublicStatsHandler);
 
 export default analyticsRoute;

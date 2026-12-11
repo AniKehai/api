@@ -11,3 +11,5 @@ ADMIN_API_KEY="your-admin-api-key"
 DISCORD_GUILD_ID="your-discord-guild-id"
 DISCORD_INVITE_URL="https://discord.gg/your-invite"
 DISCORD_CHANGELOG_WEBHOOK_URL="https://discord.com/api/webhooks/..."
+# Server-to-server bearer token used by the website admin panel
+ADMIN_API_TOKEN=

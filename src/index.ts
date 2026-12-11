@@ -4,16 +4,19 @@ import { HTTPException } from "hono/http-exception";
 import type { Bindings } from "./env";
 import { getAllowedOrigins } from "./env";
 import { ApiError } from "./lib/errors";
+import admin from "./routes/admin";
 import analyticsRoute, { getPublicStatsHandler } from "./routes/analytics";
 import authRoute from "./routes/auth";
 import botRoute from "./routes/bot";
 import changelogsRoute from "./routes/changelogs";
+import contentRoute from "./routes/content";
 import leaderboardRoute from "./routes/leaderboard";
-import sitesRoute from "./routes/sites";
 import usersRoute from "./routes/users";
 import watchTimeRoute from "./routes/watchTime";
 
 const app = new Hono<{ Bindings: Bindings }>();
+
+app.route("/v1/admin", admin);
 
 app.use(
     "*",
@@ -27,7 +30,7 @@ app.use(
             if (allowed.includes(origin)) return origin;
             if (extensionOrigins.some((ext) => origin.startsWith(ext)))
                 return origin;
-            return allowed[0];
+            return null;
         },
         allowHeaders: [
             "Content-Type",
@@ -70,6 +73,6 @@ app.route("/v1/analytics", analyticsRoute);
 app.get("/v1/stats", getPublicStatsHandler);
 app.route("/v1/changelogs", changelogsRoute);
 app.route("/v1/bot", botRoute);
-app.route("/v1", sitesRoute);
+app.route("/v1", contentRoute);
 
 export default app;
