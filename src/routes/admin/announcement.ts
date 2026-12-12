@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { withDb } from "../../db";
 import { announcement } from "../../db/schema";
@@ -8,9 +8,12 @@ import { announcementInput, readBody } from "./input";
 const routes = new Hono<{ Bindings: Bindings }>();
 routes.get("/", async (c) => {
     const [row] = await withDb(c.env, (db) =>
-        db.select().from(announcement).where(eq(announcement.id, 1)),
+        db
+            .select({ item: announcement, readAt: sql`now()`.as("read_at") })
+            .from(announcement)
+            .where(eq(announcement.id, 1)),
     );
-    return c.json({ announcement: row ?? null });
+    return c.json({ announcement: row?.item ?? null });
 });
 routes.put("/", async (c) => {
     const data = await readBody(c, announcementInput);

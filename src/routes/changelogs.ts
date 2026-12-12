@@ -1,5 +1,5 @@
 import { zValidator } from "@hono/zod-validator";
-import { desc } from "drizzle-orm";
+import { desc, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { etag } from "hono/etag";
 import { z } from "zod";
@@ -38,7 +38,11 @@ changelogsRoute.get(
 
         const data = await withDb(env, async (db: Db) => {
             const rows = await db
-                .select()
+                // Keep content reads fresh after an admin edit, even with Hyperdrive caching.
+                .select({
+                    item: schema.changelogs,
+                    readAt: sql`now()`.as("read_at"),
+                })
                 .from(schema.changelogs)
                 .orderBy(
                     desc(schema.changelogs.publishedAt),
@@ -46,7 +50,7 @@ changelogsRoute.get(
                 )
                 .limit(limit);
 
-            return rows.map((row) => ({
+            return rows.map(({ item: row }) => ({
                 id: row.id,
                 version: row.version,
                 title: row.title,
