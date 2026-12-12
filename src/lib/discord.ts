@@ -25,14 +25,24 @@ export async function checkGuildMembership(
     userId: string,
     botToken: string,
 ): Promise<boolean | null> {
-    const res = await fetch(
-        `https://discord.com/api/v10/guilds/${guildId}/members/${userId}`,
-        {
-            headers: { Authorization: `Bot ${botToken}` },
-        },
-    );
-    if (res.status === 200) return true;
-    if (res.status === 404) return false;
+    if (!guildId || !botToken) return null;
+    try {
+        const res = await fetch(
+            `https://discord.com/api/v10/guilds/${guildId}/members/${userId}`,
+            {
+                headers: { Authorization: `Bot ${botToken}` },
+                signal: AbortSignal.timeout(5000),
+            },
+        );
+        if (res.status === 200) return true;
+        if (res.status === 404) {
+            const body = (await res.json()) as { code?: number };
+            // Only Unknown Member is a definitive negative.
+            if (body.code === 10007) return false;
+        }
+    } catch {
+        // Leave the lookup pending for the bot.
+    }
     return null;
 }
 

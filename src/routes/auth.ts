@@ -1,5 +1,4 @@
 import { zValidator } from "@hono/zod-validator";
-import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { type Db, schema, withDb } from "../db";
@@ -42,44 +41,29 @@ authRoute.post("/discord", zValidator("json", discordAuthSchema), async (c) => {
     const avatarUrl = buildDiscordAvatarUrl(discordUser.id, discordUser.avatar);
 
     const result = await withDb(env, async (db: Db) => {
-        const existing = await db
-            .select()
-            .from(schema.users)
-            .where(eq(schema.users.discordId, discordUser.id))
-            .limit(1);
-
-        const existingUser = existing.at(0);
-        const effectiveOptIn = existingUser
-            ? existingUser.leaderboardOptIn
-            : true;
-        const effectiveGuildMember =
-            isGuildMember ?? existingUser?.isGuildMember ?? false;
-
-        if (existingUser) {
-            await db
-                .update(schema.users)
-                .set({
-                    username: discordUser.username,
-                    globalName: discordUser.global_name,
-                    avatarHash: discordUser.avatar,
-                    isGuildMember: effectiveGuildMember,
-                    guildCheckedAt:
-                        isGuildMember !== null
-                            ? new Date()
-                            : existingUser.guildCheckedAt,
-                    updatedAt: new Date(),
-                })
-                .where(eq(schema.users.discordId, discordUser.id));
-        } else {
-            await db.insert(schema.users).values({
-                discordId: discordUser.id,
-                username: discordUser.username,
-                globalName: discordUser.global_name,
-                avatarHash: discordUser.avatar,
-                isGuildMember: effectiveGuildMember,
-                guildCheckedAt: isGuildMember !== null ? new Date() : null,
+        const profile = {
+            username: discordUser.username,
+            globalName: discordUser.global_name,
+            avatarHash: discordUser.avatar,
+        };
+        // Unknown membership keeps the last known flag on conflict. A null
+        // check time lets the bot verify it without waiting for another join.
+        const membership =
+            isGuildMember === null
+                ? { guildCheckedAt: null }
+                : { isGuildMember, guildCheckedAt: new Date() };
+        const [saved] = await db
+            .insert(schema.users)
+            .values({ discordId: discordUser.id, ...profile, ...membership })
+            .onConflictDoUpdate({
+                target: schema.users.discordId,
+                set: { ...profile, ...membership, updatedAt: new Date() },
+            })
+            .returning({
+                isGuildMember: schema.users.isGuildMember,
+                leaderboardOptIn: schema.users.leaderboardOptIn,
             });
-        }
+        if (!saved) throw new Error("Could not save Discord profile");
 
         const token = await signJwt(env, discordUser.id);
         return {
@@ -89,8 +73,8 @@ authRoute.post("/discord", zValidator("json", discordAuthSchema), async (c) => {
                 username: discordUser.username,
                 globalName: discordUser.global_name,
                 avatarUrl,
-                leaderboardOptIn: effectiveOptIn,
-                isGuildMember: effectiveGuildMember,
+                leaderboardOptIn: saved.leaderboardOptIn,
+                isGuildMember: saved.isGuildMember,
             },
         };
     });

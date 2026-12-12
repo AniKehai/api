@@ -1,5 +1,5 @@
 import { zValidator } from "@hono/zod-validator";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { type Db, schema, withDb } from "../db";
@@ -68,38 +68,76 @@ botRoute.post(
         const env = c.env;
 
         await withDb(env, async (db: Db) => {
-            const existing = await db
-                .select()
-                .from(schema.users)
-                .where(eq(schema.users.discordId, discordId))
-                .limit(1);
-
             const now = new Date();
-
-            if (existing.length > 0) {
-                await db
-                    .update(schema.users)
-                    .set({
-                        isGuildMember,
-                        guildCheckedAt: now,
-                        updatedAt: now,
-                        ...(username !== undefined && { username }),
-                        ...(globalName !== undefined && { globalName }),
-                        ...(avatarHash !== undefined && { avatarHash }),
-                    })
-                    .where(eq(schema.users.discordId, discordId));
-            } else {
-                await db.insert(schema.users).values({
+            await db
+                .insert(schema.users)
+                .values({
                     discordId,
                     username: username ?? "unknown",
                     globalName,
                     avatarHash,
                     isGuildMember,
                     guildCheckedAt: now,
+                })
+                .onConflictDoUpdate({
+                    target: schema.users.discordId,
+                    set: {
+                        isGuildMember,
+                        guildCheckedAt: now,
+                        updatedAt: now,
+                        username,
+                        globalName,
+                        avatarHash,
+                    },
                 });
-            }
         });
 
+        return c.json({ success: true });
+    },
+);
+
+// Only retry linked accounts whose last membership check was inconclusive.
+const pendingLimit = 50;
+botRoute.get("/members/pending", async (c) => {
+    const users = await withDb(c.env, (db) =>
+        db
+            .select({ discordId: schema.users.discordId })
+            .from(schema.users)
+            .where(isNull(schema.users.guildCheckedAt))
+            .orderBy(schema.users.updatedAt)
+            .limit(pendingLimit),
+    );
+    return c.json({ ids: users.map((user) => user.discordId) });
+});
+
+botRoute.post(
+    "/members/pending",
+    zValidator(
+        "json",
+        z.object({
+            checkedIds: z.array(z.string().min(1)).min(1).max(pendingLimit),
+            memberIds: z.array(z.string().min(1)).max(pendingLimit),
+        }),
+    ),
+    async (c) => {
+        const { checkedIds, memberIds } = c.req.valid("json");
+        const now = new Date();
+        // A join/leave event may have resolved a row while Discord was responding.
+        await withDb(c.env, (db) =>
+            db
+                .update(schema.users)
+                .set({
+                    isGuildMember: inArray(schema.users.discordId, memberIds),
+                    guildCheckedAt: now,
+                    updatedAt: now,
+                })
+                .where(
+                    and(
+                        isNull(schema.users.guildCheckedAt),
+                        inArray(schema.users.discordId, checkedIds),
+                    ),
+                ),
+        );
         return c.json({ success: true });
     },
 );
