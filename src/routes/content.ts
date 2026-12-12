@@ -4,6 +4,10 @@ import { schema, withDb } from "../db";
 import type { Bindings } from "../env";
 
 const content = new Hono<{ Bindings: Bindings }>();
+// Retired endpoint. Older versions retry the same queue every five minutes on
+// any failure. Acknowledge without reading, storing or forwarding the body.
+content.post("/telemetry/ingest", (c) => c.body(null, 204));
+
 content.get("/sites", async (c) => {
     const sites = await withDb(c.env, (db) =>
         db.select().from(schema.sites).orderBy(asc(schema.sites.key)),

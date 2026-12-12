@@ -1,4 +1,6 @@
 export interface Bindings {
+    QUOTA_MODE?: "normal" | "conserve";
+    REQUEST_METRICS?: string;
     HYPERDRIVE: {
         connectionString: string;
     };

@@ -16,6 +16,23 @@ import watchTimeRoute from "./routes/watchTime";
 
 const app = new Hono<{ Bindings: Bindings }>();
 
+// No separate metering requests or database writes. Only log route templates.
+app.use("*", async (c, next) => {
+    await next();
+    if (c.env.QUOTA_MODE === "conserve")
+        c.header("X-AniKehai-Quota", "conserve");
+    if (c.env.REQUEST_METRICS === "true")
+        console.log(
+            JSON.stringify({
+                event: "api_request",
+                day: new Date().toISOString().slice(0, 10),
+                route: c.req.routePath,
+                method: c.req.method,
+                status: c.res.status,
+            }),
+        );
+});
+
 app.route("/v1/admin", admin);
 
 app.use(
@@ -39,6 +56,7 @@ app.use(
             "X-Admin-Api-Key",
         ],
         allowMethods: ["GET", "POST", "PATCH", "OPTIONS"],
+        exposeHeaders: ["Retry-After", "X-AniKehai-Quota"],
         maxAge: 86400,
         credentials: true,
     }),

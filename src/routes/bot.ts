@@ -67,9 +67,9 @@ botRoute.post(
             c.req.valid("json");
         const env = c.env;
 
-        await withDb(env, async (db: Db) => {
+        const allTimeWatchSeconds = await withDb(env, async (db: Db) => {
             const now = new Date();
-            await db
+            const [saved] = await db
                 .insert(schema.users)
                 .values({
                     discordId,
@@ -89,10 +89,24 @@ botRoute.post(
                         globalName,
                         avatarHash,
                     },
-                });
+                })
+                .returning({ optedIn: schema.users.leaderboardOptIn });
+            if (!isGuildMember || !saved?.optedIn) return 0;
+            const [total] = await db
+                .select({ seconds: schema.userWatchStats.watchSeconds })
+                .from(schema.userWatchStats)
+                .where(
+                    and(
+                        eq(schema.userWatchStats.discordId, discordId),
+                        eq(schema.userWatchStats.periodType, "all_time"),
+                        eq(schema.userWatchStats.periodKey, "all_time"),
+                    ),
+                )
+                .limit(1);
+            return total?.seconds ?? 0;
         });
 
-        return c.json({ success: true });
+        return c.json({ success: true, allTimeWatchSeconds });
     },
 );
 

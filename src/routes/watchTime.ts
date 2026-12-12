@@ -1,5 +1,5 @@
 import { zValidator } from "@hono/zod-validator";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import type { Context } from "hono";
 import { Hono } from "hono";
 import { z } from "zod";
@@ -12,10 +12,20 @@ import "../types";
 
 const watchTimeRoute = new Hono<{ Bindings: Bindings }>();
 
-const syncSchema = z.object({
-    deltaSeconds: z.number().int().min(1).max(180),
-    site: z.string().min(1).max(256),
-});
+const legacySync = z
+    .object({
+        deltaSeconds: z.number().int().min(1).max(180),
+        site: z.string().min(1).max(256),
+    })
+    .strict();
+const syncSchema = z.union([
+    legacySync.extend({
+        deltaSeconds: z.number().int().min(1).max(900),
+        streamId: z.uuid(),
+        sequence: z.number().int().positive().max(2147483647),
+    }),
+    legacySync,
+]);
 
 const rateLimiter = createRateLimiter(30, 60_000, (c: Context) => {
     const userId = c.get("userId");
@@ -29,7 +39,9 @@ watchTimeRoute.post(
     zValidator("json", syncSchema),
     async (c) => {
         const userId = c.get("userId");
-        const { deltaSeconds } = c.req.valid("json");
+        const input = c.req.valid("json");
+        const { deltaSeconds } = input;
+        const batch = "streamId" in input ? input : null;
         const env = c.env;
 
         const result = await withDb(env, (db) =>
@@ -50,6 +62,31 @@ watchTimeRoute.post(
                     return { accepted: false, reason: "opted_out" as const };
                 }
 
+                // The user row lock serializes retries, including simultaneous deliveries.
+                if (batch) {
+                    const [last] = await tx
+                        .select()
+                        .from(schema.watchStreams)
+                        .where(
+                            and(
+                                eq(schema.watchStreams.discordId, userId),
+                                eq(
+                                    schema.watchStreams.streamId,
+                                    batch.streamId,
+                                ),
+                            ),
+                        );
+                    if (last && batch.sequence <= last.sequence) {
+                        return {
+                            accepted: true,
+                            addedSeconds:
+                                batch.sequence === last.sequence
+                                    ? last.addedSeconds
+                                    : 0,
+                            replayed: true,
+                        };
+                    }
+                }
                 const now = new Date();
                 let cappedDelta = deltaSeconds;
 
@@ -59,10 +96,18 @@ watchTimeRoute.post(
                     cappedDelta = Math.min(
                         deltaSeconds,
                         elapsedSeconds + 5,
-                        180,
+                        batch ? 900 : 180,
                     );
                 }
 
+                // A partial acknowledgement would discard the unsent balance.
+                if (batch && cappedDelta < deltaSeconds) {
+                    return {
+                        accepted: false,
+                        reason: "wait",
+                        retryAfterSeconds: deltaSeconds - cappedDelta,
+                    };
+                }
                 if (cappedDelta <= 0) {
                     return { accepted: true, addedSeconds: 0 };
                 }
@@ -106,6 +151,26 @@ watchTimeRoute.post(
                     .set({ lastSyncedAt: now, updatedAt: now })
                     .where(eq(schema.users.discordId, userId));
 
+                if (batch) {
+                    const receipt = {
+                        sequence: batch.sequence,
+                        addedSeconds: cappedDelta,
+                    };
+                    await tx
+                        .insert(schema.watchStreams)
+                        .values({
+                            discordId: userId,
+                            streamId: batch.streamId,
+                            ...receipt,
+                        })
+                        .onConflictDoUpdate({
+                            target: [
+                                schema.watchStreams.discordId,
+                                schema.watchStreams.streamId,
+                            ],
+                            set: receipt,
+                        });
+                }
                 return { accepted: true, addedSeconds: cappedDelta };
             }),
         );

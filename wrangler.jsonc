@@ -16,6 +16,8 @@
         "ALLOWED_ORIGINS": "https://anikehai.app,http://localhost:3000,https://preview.anikehai.app",
         "DISCORD_GUILD_ID": "1556989107261931520",
         "DISCORD_INVITE_URL": "https://discord.gg/3MBMWCJs8d",
+        "REQUEST_METRICS": "true",
+        "QUOTA_MODE": "normal",
         "LEADERBOARD_DEFAULT_LIMIT": "10",
         "LEADERBOARD_MAX_LIMIT": "20"
     }

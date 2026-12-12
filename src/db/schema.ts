@@ -151,3 +151,17 @@ export const announcement = pgTable(
         ),
     ],
 );
+
+// One high-water mark per extension installation and account, not one row per sync.
+export const watchStreams = pgTable(
+    "watch_streams",
+    {
+        discordId: text("discord_id")
+            .notNull()
+            .references(() => users.discordId, { onDelete: "cascade" }),
+        streamId: uuid("stream_id").notNull(),
+        sequence: integer("sequence").notNull(),
+        addedSeconds: integer("added_seconds").notNull(),
+    },
+    (t) => [primaryKey({ columns: [t.discordId, t.streamId] })],
+);
