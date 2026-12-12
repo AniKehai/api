@@ -8,6 +8,7 @@ import type { Bindings } from "../env";
 import { requireUserJwt } from "../lib/auth";
 import { BadRequestError, createRateLimiter } from "../lib/errors";
 import { getPeriodKey, type PeriodType } from "../lib/stats";
+import { crossedTier, notifyTier } from "../lib/tierWebhook";
 import "../types";
 
 const watchTimeRoute = new Hono<{ Bindings: Bindings }>();
@@ -44,6 +45,7 @@ watchTimeRoute.post(
         const batch = "streamId" in input ? input : null;
         const env = c.env;
 
+        let promotion = 0;
         const result = await withDb(env, (db) =>
             db.transaction(async (tx) => {
                 const user = await tx
@@ -124,7 +126,7 @@ watchTimeRoute.post(
                     ["all_time", allTimeKey],
                 ] as const;
 
-                await tx
+                const updated = await tx
                     .insert(schema.userWatchStats)
                     .values(
                         entries.map(([periodType, periodKey]) => ({
@@ -144,7 +146,16 @@ watchTimeRoute.post(
                             watchSeconds: sql`${schema.userWatchStats.watchSeconds} + ${cappedDelta}`,
                             updatedAt: now,
                         },
+                    })
+                    .returning({
+                        period: schema.userWatchStats.periodType,
+                        seconds: schema.userWatchStats.watchSeconds,
                     });
+                const total = updated.find(
+                    (row) => row.period === "all_time",
+                )?.seconds;
+                if (u.isGuildMember && total && crossedTier(total, cappedDelta))
+                    promotion = total;
 
                 await tx
                     .update(schema.users)
@@ -175,6 +186,13 @@ watchTimeRoute.post(
             }),
         );
 
+        if (promotion && env.TIER_WEBHOOK_URL && env.TIER_WEBHOOK_SECRET) {
+            c.executionCtx.waitUntil(
+                notifyTier(env, userId, promotion).catch(() =>
+                    console.error("[tiers] Webhook failed"),
+                ),
+            );
+        }
         return c.json(result);
     },
 );

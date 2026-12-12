@@ -1,4 +1,6 @@
 export interface Bindings {
+    TIER_WEBHOOK_URL?: string;
+    TIER_WEBHOOK_SECRET?: string;
     QUOTA_MODE?: "normal" | "conserve";
     REQUEST_METRICS?: string;
     HYPERDRIVE: {
