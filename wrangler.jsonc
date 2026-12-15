@@ -6,6 +6,18 @@
     "compatibility_flags": ["nodejs_compat"],
     "workers_dev": true,
     "preview_urls": false,
+    "ratelimits": [
+        {
+            "name": "IP_BURST",
+            "namespace_id": "71401",
+            "simple": { "limit": 180, "period": 60 }
+        },
+        {
+            "name": "TRAFFIC_PRESSURE",
+            "namespace_id": "71402",
+            "simple": { "limit": 70, "period": 60 }
+        }
+    ],
     "hyperdrive": [
         {
             "binding": "HYPERDRIVE",

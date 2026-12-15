@@ -1,12 +1,12 @@
 import { zValidator } from "@hono/zod-validator";
 import { and, eq, sql } from "drizzle-orm";
-import type { Context } from "hono";
 import { Hono } from "hono";
 import { z } from "zod";
 import { schema, withDb } from "../db";
 import type { Bindings } from "../env";
 import { requireUserJwt } from "../lib/auth";
-import { BadRequestError, createRateLimiter } from "../lib/errors";
+import { BadRequestError } from "../lib/errors";
+import { userLimit } from "../lib/limits";
 import { getPeriodKey, type PeriodType } from "../lib/stats";
 import { crossedTier, notifyTier } from "../lib/tierWebhook";
 import "../types";
@@ -28,15 +28,10 @@ const syncSchema = z.union([
     legacySync,
 ]);
 
-const rateLimiter = createRateLimiter(30, 60_000, (c: Context) => {
-    const userId = c.get("userId");
-    return userId ?? c.req.header("CF-Connecting-IP") ?? "unknown";
-});
-
 watchTimeRoute.post(
     "/sync",
     requireUserJwt,
-    rateLimiter,
+    userLimit("watch", 6),
     zValidator("json", syncSchema),
     async (c) => {
         const userId = c.get("userId");

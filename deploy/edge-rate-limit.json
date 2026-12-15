@@ -1,0 +1,12 @@
+{
+    "description": "AniKehai API public traffic burst protection",
+    "expression": "(starts_with(http.request.uri.path, \"/v1/\") and not starts_with(http.request.uri.path, \"/v1/bot/\") and not starts_with(http.request.uri.path, \"/v1/admin/\"))",
+    "action": "block",
+    "ratelimit": {
+        "characteristics": ["cf.colo.id", "ip.src"],
+        "period": 10,
+        "requests_per_period": 60,
+        "mitigation_timeout": 10
+    },
+    "enabled": true
+}

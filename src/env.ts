@@ -1,4 +1,9 @@
+type LimitBinding = {
+    limit(options: { key: string }): Promise<{ success: boolean }>;
+};
 export interface Bindings {
+    IP_BURST?: LimitBinding;
+    TRAFFIC_PRESSURE?: LimitBinding;
     TIER_WEBHOOK_URL?: string;
     TIER_WEBHOOK_SECRET?: string;
     QUOTA_MODE?: "normal" | "conserve";

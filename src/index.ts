@@ -4,6 +4,7 @@ import { HTTPException } from "hono/http-exception";
 import type { Bindings } from "./env";
 import { getAllowedOrigins } from "./env";
 import { ApiError } from "./lib/errors";
+import { pressure, traffic } from "./lib/limits";
 import admin from "./routes/admin";
 import analyticsRoute, { getPublicStatsHandler } from "./routes/analytics";
 import authRoute from "./routes/auth";
@@ -19,7 +20,7 @@ const app = new Hono<{ Bindings: Bindings }>();
 // No separate metering requests or database writes. Only log route templates.
 app.use("*", async (c, next) => {
     await next();
-    if (c.env.QUOTA_MODE === "conserve")
+    if (c.env.QUOTA_MODE === "conserve" || pressure(c))
         c.header("X-AniKehai-Quota", "conserve");
     if (c.env.REQUEST_METRICS === "true")
         console.log(
@@ -33,6 +34,7 @@ app.use("*", async (c, next) => {
         );
 });
 
+app.use("/v1/admin/*", traffic);
 app.route("/v1/admin", admin);
 
 app.use(
@@ -62,6 +64,7 @@ app.use(
     }),
 );
 
+app.use("*", traffic);
 app.onError((err, c) => {
     if (err instanceof ApiError) {
         return err.toResponse();
