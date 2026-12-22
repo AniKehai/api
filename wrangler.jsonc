@@ -27,6 +27,7 @@
     "vars": {
         "ALLOWED_ORIGINS": "https://anikehai.app,http://localhost:3000,https://preview.anikehai.app",
         "DISCORD_GUILD_ID": "1556989107261931520",
+        "DISCORD_CHANGELOG_CHANNEL_ID": "1579170784436559982",
         "DISCORD_INVITE_URL": "https://discord.gg/3MBMWCJs8d",
         "REQUEST_METRICS": "true",
         "QUOTA_MODE": "normal",

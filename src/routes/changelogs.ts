@@ -6,7 +6,7 @@ import { z } from "zod";
 import { type Db, schema, withDb } from "../db";
 import type { Bindings } from "../env";
 import { requireAdminKey } from "../lib/auth";
-import { sendChangelogWebhook } from "../lib/discord";
+import { sendChangelog } from "../lib/discord";
 
 const changelogsRoute = new Hono<{ Bindings: Bindings }>();
 
@@ -92,13 +92,10 @@ changelogsRoute.post(
             };
         });
 
-        const discord = notifyDiscord
-            ? await sendChangelogWebhook(
-                  env.DISCORD_CHANGELOG_WEBHOOK_URL,
-                  result,
-              )
-            : "skipped";
-        return c.json({ ...result, discord }, 201);
+        const delivery = notifyDiscord
+            ? await sendChangelog(env, result)
+            : { discord: "skipped" };
+        return c.json({ ...result, ...delivery }, 201);
     },
 );
 
