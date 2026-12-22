@@ -106,7 +106,7 @@ async function verifiedWebhook(env: Bindings, signal: AbortSignal) {
         return;
     // A thread_id query can redirect the message away from the configured channel.
     url.search = "";
-    const response = await fetch(url, { redirect: "error", signal });
+    const response = await fetch(url, { redirect: "manual", signal });
     if (!response.ok) return;
     const hook = z
         .object({ guild_id: z.string(), channel_id: z.string() })
@@ -160,9 +160,11 @@ export async function sendChangelog(
             timestamp: new Date().toISOString(),
         };
         const signal = AbortSignal.timeout(7000);
+        // Workers support manual redirects without a compatibility flag.
+        // Let the status check reject 3xx without forwarding credentials.
         const options = {
             method: "POST",
-            redirect: "error",
+            redirect: "manual",
             signal,
             body: JSON.stringify({
                 embeds: [embed],

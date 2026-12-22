@@ -83,7 +83,8 @@ export async function notifyTier(
             const response = await fetch(url, {
                 method: "POST",
                 body,
-                redirect: "error",
+                // Do not forward signed events to a redirect destination.
+                redirect: "manual",
                 signal: AbortSignal.timeout(5000),
                 headers: {
                     "content-type": "application/json",
