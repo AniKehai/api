@@ -9,6 +9,7 @@ import { requireUserJwt } from "../lib/auth";
 import { buildDiscordAvatarUrl, checkGuildMembership } from "../lib/discord";
 import { ApiError, NotFoundError } from "../lib/errors";
 import { enforce, userLimit } from "../lib/limits";
+import { tierProgress } from "../lib/tierWebhook";
 import "../types";
 
 const usersRoute = new Hono<{ Bindings: Bindings }>();
@@ -30,7 +31,11 @@ usersRoute.patch(
         await withDb(env, async (db: Db) => {
             await db
                 .update(schema.users)
-                .set({ leaderboardOptIn, updatedAt: new Date() })
+                .set({
+                    leaderboardOptIn,
+                    pendingTierSeconds: leaderboardOptIn ? undefined : null,
+                    updatedAt: new Date(),
+                })
                 .where(eq(schema.users.discordId, userId));
         });
 
@@ -114,6 +119,7 @@ usersRoute.get("/me/stats", requireUserJwt, async (c) => {
             leaderboardOptIn: u.leaderboardOptIn,
             inviteUrl: null,
             stats,
+            tierProgress: tierProgress(stats.allTime.watchSeconds),
             user: {
                 discordId: u.discordId,
                 username: u.username,

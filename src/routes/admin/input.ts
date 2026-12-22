@@ -5,6 +5,7 @@ import { z } from "zod";
 const text = (max: number) => z.string().trim().min(1).max(max);
 const changes = z.array(text(300)).max(30);
 export const changelogInput = z.object({
+    notifyDiscord: z.boolean().optional(),
     version: text(64).regex(
         /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/,
     ),

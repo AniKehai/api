@@ -1,5 +1,5 @@
 import { zValidator } from "@hono/zod-validator";
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { type Db, schema, withDb } from "../db";
@@ -8,6 +8,7 @@ import type { Bindings } from "../env";
 import { requireBotKey } from "../lib/auth";
 import { buildDiscordAvatarUrl } from "../lib/discord";
 import { NotFoundError } from "../lib/errors";
+import { acknowledgeTiers, tierWebhookConfigured } from "../lib/tierWebhook";
 import "../types";
 
 const botRoute = new Hono<{ Bindings: Bindings }>();
@@ -113,16 +114,60 @@ botRoute.post(
 // Only retry linked accounts whose last membership check was inconclusive.
 const pendingLimit = 50;
 botRoute.get("/members/pending", async (c) => {
-    const users = await withDb(c.env, (db) =>
-        db
+    c.header("Cache-Control", "private, no-store");
+    const data = await withDb(c.env, async (db) => {
+        const users = await db
             .select({ discordId: schema.users.discordId })
             .from(schema.users)
             .where(isNull(schema.users.guildCheckedAt))
             .orderBy(schema.users.updatedAt)
-            .limit(pendingLimit),
-    );
-    return c.json({ ids: users.map((user) => user.discordId) });
+            .limit(pendingLimit);
+        // Randomize the small pending set so persistent Discord errors cannot
+        // starve other members. A volatile query also bypasses Hyperdrive caching.
+        const promotions = await db
+            .select({
+                discordId: schema.users.discordId,
+                seconds: schema.users.pendingTierSeconds,
+            })
+            .from(schema.users)
+            .where(
+                and(
+                    isNotNull(schema.users.pendingTierSeconds),
+                    eq(schema.users.leaderboardOptIn, true),
+                ),
+            )
+            .orderBy(sql`random()`)
+            .limit(pendingLimit);
+        return { ids: users.map((user) => user.discordId), promotions };
+    });
+    return c.json({
+        ...data,
+        guild: c.env.DISCORD_GUILD_ID,
+        tierWebhookConfigured: tierWebhookConfigured(c.env),
+    });
 });
+
+botRoute.post(
+    "/members/tiers/ack",
+    zValidator(
+        "json",
+        z.object({
+            delivered: z
+                .array(
+                    z.object({
+                        discordId: z.string().regex(/^\d{16,20}$/),
+                        seconds: z.number().int().min(86400).max(2147483647),
+                    }),
+                )
+                .min(1)
+                .max(pendingLimit),
+        }),
+    ),
+    async (c) => {
+        await acknowledgeTiers(c.env, c.req.valid("json").delivered);
+        return c.json({ success: true });
+    },
+);
 
 botRoute.post(
     "/members/pending",

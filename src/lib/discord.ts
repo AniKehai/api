@@ -64,45 +64,64 @@ export interface ChangelogPayload {
     changes: { added: string[]; fixed: string[]; improved: string[] };
 }
 
+// Keep each Discord embed field within 1,024 UTF-16 units. Full notes stay on the site.
+function changeList(items: string[]) {
+    const text = items.join("\n") || "—";
+    return text.length <= 1024
+        ? text
+        : `${text
+              .slice(0, 1023)
+              .trimEnd()
+              .replace(/[\uD800-\uDBFF]$/, "")}…`;
+}
+
 export async function sendChangelogWebhook(
-    webhookUrl: string,
+    webhookUrl: string | undefined,
     changelog: ChangelogPayload,
-): Promise<void> {
+): Promise<"sent" | "unconfigured" | "failed"> {
+    if (!webhookUrl) {
+        console.error("[changelog] Missing DISCORD_CHANGELOG_WEBHOOK_URL");
+        return "unconfigured";
+    }
     try {
+        const url = new URL(webhookUrl);
+        url.searchParams.set("wait", "true");
         const embed = {
             title: `${changelog.version} — ${changelog.title}`,
+            url: "https://anikehai.app/changelog",
             color: 0x5865f2,
             fields: [
                 {
                     name: "✨ Added",
-                    value: changelog.changes.added.length
-                        ? changelog.changes.added.join("\n")
-                        : "—",
-                    inline: false,
+                    value: changeList(changelog.changes.added),
                 },
                 {
                     name: "🐛 Fixed",
-                    value: changelog.changes.fixed.length
-                        ? changelog.changes.fixed.join("\n")
-                        : "—",
-                    inline: false,
+                    value: changeList(changelog.changes.fixed),
                 },
                 {
                     name: "🔧 Improved",
-                    value: changelog.changes.improved.length
-                        ? changelog.changes.improved.join("\n")
-                        : "—",
-                    inline: false,
+                    value: changeList(changelog.changes.improved),
                 },
             ],
             timestamp: new Date().toISOString(),
         };
-        await fetch(webhookUrl, {
+        const response = await fetch(url, {
             method: "POST",
+            redirect: "error",
+            signal: AbortSignal.timeout(5000),
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ embeds: [embed] }),
+            body: JSON.stringify({
+                embeds: [embed],
+                allowed_mentions: { parse: [] },
+            }),
         });
-    } catch (err) {
-        console.error("Failed to send changelog webhook:", err);
+        await response.body?.cancel();
+        if (response.ok) return "sent";
+        console.error("[changelog] Discord rejected webhook", response.status);
+    } catch {
+        // Never log the webhook URL or token.
+        console.error("[changelog] Discord delivery could not be confirmed");
     }
+    return "failed";
 }

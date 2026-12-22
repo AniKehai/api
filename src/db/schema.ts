@@ -23,6 +23,7 @@ export const users = pgTable(
         leaderboardOptIn: boolean("leaderboard_opt_in").notNull().default(true),
         isGuildMember: boolean("is_guild_member").notNull().default(false),
         guildCheckedAt: timestamp("guild_checked_at", { withTimezone: true }),
+        pendingTierSeconds: integer("pending_tier_seconds"),
         lastSyncedAt: timestamp("last_synced_at", { withTimezone: true }),
         createdAt: timestamp("created_at", { withTimezone: true })
             .defaultNow()
@@ -32,6 +33,9 @@ export const users = pgTable(
             .notNull(),
     },
     (table) => ({
+        pendingTierIdx: index("users_pending_tier_idx")
+            .on(table.updatedAt)
+            .where(sql`"pending_tier_seconds" IS NOT NULL`),
         guildMemberIdx: index("users_guild_member_idx").on(table.isGuildMember),
         optInIdx: index("users_opt_in_idx").on(table.leaderboardOptIn),
     }),

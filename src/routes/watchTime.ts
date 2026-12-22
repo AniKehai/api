@@ -8,7 +8,12 @@ import { requireUserJwt } from "../lib/auth";
 import { BadRequestError } from "../lib/errors";
 import { userLimit } from "../lib/limits";
 import { getPeriodKey, type PeriodType } from "../lib/stats";
-import { crossedTier, notifyTier } from "../lib/tierWebhook";
+import {
+    acknowledgeTiers,
+    crossedTier,
+    notifyTier,
+    tierProgress,
+} from "../lib/tierWebhook";
 import "../types";
 
 const watchTimeRoute = new Hono<{ Bindings: Bindings }>();
@@ -149,12 +154,19 @@ watchTimeRoute.post(
                 const total = updated.find(
                     (row) => row.period === "all_time",
                 )?.seconds;
-                if (u.isGuildMember && total && crossedTier(total, cappedDelta))
-                    promotion = total;
+                // Membership snapshots can lag. The bot verifies the live guild member.
+                if (total === undefined)
+                    throw new Error("Missing all-time total");
+                if (crossedTier(total, cappedDelta)) promotion = total;
 
                 await tx
                     .update(schema.users)
-                    .set({ lastSyncedAt: now, updatedAt: now })
+                    .set({
+                        lastSyncedAt: now,
+                        updatedAt: now,
+                        // Commit the recovery marker atomically with watch time.
+                        pendingTierSeconds: promotion || undefined,
+                    })
                     .where(eq(schema.users.discordId, userId));
 
                 if (batch) {
@@ -177,15 +189,28 @@ watchTimeRoute.post(
                             set: receipt,
                         });
                 }
-                return { accepted: true, addedSeconds: cappedDelta };
+                return {
+                    accepted: true,
+                    addedSeconds: cappedDelta,
+                    tierProgress: tierProgress(total),
+                };
             }),
         );
 
-        if (promotion && env.TIER_WEBHOOK_URL && env.TIER_WEBHOOK_SECRET) {
+        if (promotion) {
             c.executionCtx.waitUntil(
-                notifyTier(env, userId, promotion).catch(() =>
-                    console.error("[tiers] Webhook failed"),
-                ),
+                notifyTier(env, userId, promotion)
+                    .then((delivered) => {
+                        if (delivered)
+                            return acknowledgeTiers(env, [
+                                { discordId: userId, seconds: promotion },
+                            ]);
+                    })
+                    .catch(() =>
+                        console.error(
+                            "[tiers] Delivery or acknowledgement failed. Promotion remains queued.",
+                        ),
+                    ),
             );
         }
         return c.json(result);

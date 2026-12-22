@@ -1,10 +1,49 @@
+import { and, eq, or } from "drizzle-orm";
+import { schema, withDb } from "../db";
 import type { Bindings } from "../env";
 
 // Keep positive thresholds aligned with discord-bot/src/config/tiers.ts.
 const days = [1, 2, 3, 5, 8, 12, 20, 35, 55, 80, 110, 150, 200, 250, 300];
+// Return the next threshold with existing responses so clients need no tier polling.
+export function tierProgress(totalSeconds: number) {
+    const next = days.find((day) => day * 86400 > totalSeconds);
+    return { totalSeconds, nextTierSeconds: next ? next * 86400 : null };
+}
+
 export function crossedTier(total: number, delta: number) {
     return days.some(
         (day) => total - delta < day * 86400 && total >= day * 86400,
+    );
+}
+
+// A delayed acknowledgement must never clear a newer promotion.
+export function acknowledgeTiers(
+    env: Bindings,
+    delivered: { discordId: string; seconds: number }[],
+) {
+    if (!delivered.length) return;
+    return withDb(env, (db) =>
+        db
+            .update(schema.users)
+            .set({ pendingTierSeconds: null })
+            .where(
+                or(
+                    ...delivered.map(({ discordId, seconds }) =>
+                        and(
+                            eq(schema.users.discordId, discordId),
+                            eq(schema.users.pendingTierSeconds, seconds),
+                        ),
+                    ),
+                ),
+            ),
+    );
+}
+
+export function tierWebhookConfigured(env: Bindings) {
+    return Boolean(
+        env.TIER_WEBHOOK_URL?.startsWith("https://") &&
+            (env.TIER_WEBHOOK_SECRET?.trim().length ?? 0) >= 32 &&
+            env.DISCORD_GUILD_ID,
     );
 }
 
@@ -14,9 +53,8 @@ export async function notifyTier(
     seconds: number,
 ) {
     const url = env.TIER_WEBHOOK_URL;
-    const secret = env.TIER_WEBHOOK_SECRET;
-    if (!url || !secret) return;
-    if (!url.startsWith("https://") || secret.length < 32) {
+    const secret = env.TIER_WEBHOOK_SECRET?.trim();
+    if (!url || !secret || !tierWebhookConfigured(env)) {
         console.error("[tiers] Invalid webhook configuration");
         return;
     }
@@ -52,7 +90,8 @@ export async function notifyTier(
                     "x-tier-signature": signature,
                 },
             });
-            if (response.status === 204) return;
+            if (response.status === 204) return true;
+            console.error("[tiers] Webhook HTTP status", response.status);
             await response.body?.cancel();
             if (
                 response.status < 500 &&
@@ -64,5 +103,7 @@ export async function notifyTier(
             // A timeout may mean the first delivery is still being processed.
         }
     }
-    console.error("[tiers] Delivery failed. Daily sync will reconcile roles.");
+    console.error(
+        "[tiers] Delivery failed. Promotion queued for bot recovery.",
+    );
 }
