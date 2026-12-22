@@ -1,0 +1,2 @@
+ALTER TABLE "users" ADD COLUMN "pending_tier_seconds" integer;--> statement-breakpoint
+CREATE INDEX "users_pending_tier_idx" ON "users" USING btree ("updated_at") WHERE "pending_tier_seconds" IS NOT NULL;

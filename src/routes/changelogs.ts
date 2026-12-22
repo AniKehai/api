@@ -84,14 +84,6 @@ changelogsRoute.post(
                     set: { title, publishedAt: published, changes },
                 });
 
-            if (notifyDiscord && env.DISCORD_CHANGELOG_WEBHOOK_URL) {
-                await sendChangelogWebhook(env.DISCORD_CHANGELOG_WEBHOOK_URL, {
-                    version,
-                    title,
-                    changes,
-                });
-            }
-
             return {
                 version,
                 title,
@@ -100,7 +92,13 @@ changelogsRoute.post(
             };
         });
 
-        return c.json(result, 201);
+        const discord = notifyDiscord
+            ? await sendChangelogWebhook(
+                  env.DISCORD_CHANGELOG_WEBHOOK_URL,
+                  result,
+              )
+            : "skipped";
+        return c.json({ ...result, discord }, 201);
     },
 );
 
