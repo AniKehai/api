@@ -3,7 +3,7 @@ import { Hono } from "hono";
 import { withDb } from "../../db";
 import { changelogs } from "../../db/schema";
 import type { Bindings } from "../../env";
-import { sendChangelogWebhook } from "../../lib/discord";
+import { sendChangelog } from "../../lib/discord";
 import { changelogInput, readBody, requireRow, rowId } from "./input";
 
 const routes = new Hono<{ Bindings: Bindings }>();
@@ -12,10 +12,10 @@ routes.post("/", async (c) => {
     const [entry] = await withDb(c.env, (db) =>
         db.insert(changelogs).values(data).returning(),
     );
-    const discord = notifyDiscord
-        ? await sendChangelogWebhook(c.env.DISCORD_CHANGELOG_WEBHOOK_URL, data)
-        : "skipped";
-    return c.json({ entry, discord }, 201);
+    const delivery = notifyDiscord
+        ? await sendChangelog(c.env, data)
+        : { discord: "skipped" };
+    return c.json({ entry, ...delivery }, 201);
 });
 routes.put("/:id", async (c) => {
     const id = rowId.parse(c.req.param("id"));
@@ -31,10 +31,10 @@ routes.put("/:id", async (c) => {
             .returning(),
     );
     const entry = requireRow(rows, "Changelog");
-    const discord = notifyDiscord
-        ? await sendChangelogWebhook(c.env.DISCORD_CHANGELOG_WEBHOOK_URL, data)
-        : "skipped";
-    return c.json({ entry, discord });
+    const delivery = notifyDiscord
+        ? await sendChangelog(c.env, data)
+        : { discord: "skipped" };
+    return c.json({ entry, ...delivery });
 });
 routes.delete("/:id", async (c) => {
     const id = rowId.parse(c.req.param("id"));

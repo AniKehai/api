@@ -22,7 +22,8 @@ export interface Bindings {
     BOT_API_KEY: string;
     ADMIN_API_TOKEN?: string;
     ADMIN_API_KEY: string;
-    DISCORD_CHANGELOG_WEBHOOK_URL: string;
+    DISCORD_CHANGELOG_CHANNEL_ID: string;
+    DISCORD_CHANGELOG_WEBHOOK_URL?: string;
 }
 
 export function getAllowedOrigins(allowedOrigins: string): string[] {
