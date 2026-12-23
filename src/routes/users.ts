@@ -1,5 +1,5 @@
 import { zValidator } from "@hono/zod-validator";
-import { eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { type Db, schema, withDb } from "../db";
@@ -7,7 +7,7 @@ import { getUserStats } from "../db/userStats";
 import type { Bindings } from "../env";
 import { requireUserJwt } from "../lib/auth";
 import { buildDiscordAvatarUrl, checkGuildMembership } from "../lib/discord";
-import { ApiError, NotFoundError } from "../lib/errors";
+import { NotFoundError } from "../lib/errors";
 import { enforce, userLimit } from "../lib/limits";
 import { tierProgress } from "../lib/tierWebhook";
 import "../types";
@@ -52,51 +52,70 @@ usersRoute.get("/me/stats", requireUserJwt, async (c) => {
     else enforce("stats", userId, 10);
 
     const result = await withDb(env, async (db: Db) => {
-        const user = await db
-            .select()
-            .from(schema.users)
-            .where(eq(schema.users.discordId, userId))
-            .limit(1);
-
-        const u = user.at(0);
-        if (!u) {
-            throw new NotFoundError("User not found");
-        }
-
+        const users = schema.users;
+        const readUser = async () => {
+            // Bypass Hyperdrive's read cache after a bot join or leave event.
+            const [row] = await db
+                .select({
+                    user: users,
+                    readAt: sql`now()`.as("read_at"),
+                    // Keep PostgreSQL precision for the conditional write below.
+                    checkedAt: sql<
+                        string | null
+                    >`${users.guildCheckedAt}::text`.as("checked_at"),
+                })
+                .from(users)
+                .where(eq(users.discordId, userId))
+                .limit(1);
+            if (!row) throw new NotFoundError("User not found");
+            return row;
+        };
+        const snapshot = await readUser();
+        let u = snapshot.user;
         const now = new Date();
-        const fifteenMinutesAgo = new Date(now.getTime() - 15 * 60 * 1000);
-        const shouldRecheck =
-            verify || !u.guildCheckedAt || u.guildCheckedAt < fifteenMinutesAgo;
+        const cutoff = now.getTime() - 15 * 60 * 1000;
+        const fresh = u.guildCheckedAt && u.guildCheckedAt.getTime() >= cutoff;
 
-        let isGuildMember = u.isGuildMember;
-        const unavailable = () =>
-            new ApiError(
-                "MEMBERSHIP_UNAVAILABLE",
-                "Discord membership could not be verified",
-                503,
-            );
-        if (verify && !env.DISCORD_GUILD_ID) throw unavailable();
-        if (shouldRecheck && env.DISCORD_GUILD_ID) {
+        // Check membership bypasses a cached negative. A recent confirmed
+        // join already answers the question, even during a Discord outage.
+        if (!fresh || (verify && !u.isGuildMember)) {
             const membership = await checkGuildMembership(
                 env.DISCORD_GUILD_ID,
                 userId,
                 env.DISCORD_BOT_TOKEN,
             );
-            if (verify && membership === null) throw unavailable();
-            if (membership !== null) {
-                isGuildMember = membership;
-                await db
-                    .update(schema.users)
+            if (membership !== null || (verify && u.guildCheckedAt)) {
+                // Compare the snapshot before writing. A gateway event may
+                // have resolved membership while the REST call was in flight.
+                const [updated] = await db
+                    .update(users)
                     .set({
-                        isGuildMember: membership,
-                        guildCheckedAt: now,
+                        isGuildMember: membership ?? u.isGuildMember,
+                        guildCheckedAt: membership === null ? null : now,
                         updatedAt: now,
                     })
-                    .where(eq(schema.users.discordId, userId));
+                    .where(
+                        and(
+                            eq(users.discordId, userId),
+                            eq(users.isGuildMember, u.isGuildMember),
+                            sql`${users.guildCheckedAt} is not distinct from ${snapshot.checkedAt}::timestamptz`,
+                        ),
+                    )
+                    .returning();
+                u = updated ?? (await readUser()).user;
+            } else if (verify) {
+                u = (await readUser()).user;
+            }
+            // Null timestamps are picked up by the bot's pending-member job.
+            if (
+                verify &&
+                (!u.guildCheckedAt || u.guildCheckedAt.getTime() < cutoff)
+            ) {
+                return null;
             }
         }
 
-        if (!isGuildMember) {
+        if (!u.isGuildMember) {
             return {
                 isGuildMember: false,
                 leaderboardOptIn: u.leaderboardOptIn,
@@ -130,6 +149,18 @@ usersRoute.get("/me/stats", requireUserJwt, async (c) => {
     });
 
     c.header("Cache-Control", "private, no-store");
+    if (!result) {
+        c.header("Retry-After", "30");
+        return c.json(
+            {
+                error: {
+                    code: "MEMBERSHIP_UNAVAILABLE",
+                    message: "Discord membership could not be verified",
+                },
+            },
+            503,
+        );
+    }
     return c.json(result);
 });
 

@@ -1,4 +1,5 @@
 import { zValidator } from "@hono/zod-validator";
+import { sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { type Db, schema, withDb } from "../db";
@@ -29,6 +30,7 @@ authRoute.post("/discord", zValidator("json", discordAuthSchema), async (c) => {
         throw new UnauthorizedError("Invalid Discord access token");
     }
 
+    const lookupStarted = new Date();
     let isGuildMember: boolean | null = null;
     if (env.DISCORD_GUILD_ID) {
         isGuildMember = await checkGuildMembership(
@@ -51,13 +53,30 @@ authRoute.post("/discord", zValidator("json", discordAuthSchema), async (c) => {
         const membership =
             isGuildMember === null
                 ? { guildCheckedAt: null }
-                : { isGuildMember, guildCheckedAt: new Date() };
+                : { isGuildMember, guildCheckedAt: lookupStarted };
+        // A token refresh can overlap a bot event. Never replace a more
+        // recent decision, or erase a fresh confirmation on a failed lookup.
+        const checked = schema.users.guildCheckedAt;
+        const newer = sql`${checked} >= ${lookupStarted.toISOString()}::timestamptz`;
+        const onConflictMembership =
+            isGuildMember === null
+                ? {
+                      guildCheckedAt: sql`case when ${checked} >= now() - interval '15 minutes' then ${checked} else null end`,
+                  }
+                : {
+                      isGuildMember: sql`case when ${newer} then ${schema.users.isGuildMember} else excluded.is_guild_member end`,
+                      guildCheckedAt: sql`case when ${newer} then ${checked} else excluded.guild_checked_at end`,
+                  };
         const [saved] = await db
             .insert(schema.users)
             .values({ discordId: discordUser.id, ...profile, ...membership })
             .onConflictDoUpdate({
                 target: schema.users.discordId,
-                set: { ...profile, ...membership, updatedAt: new Date() },
+                set: {
+                    ...profile,
+                    ...onConflictMembership,
+                    updatedAt: new Date(),
+                },
             })
             .returning({
                 isGuildMember: schema.users.isGuildMember,
