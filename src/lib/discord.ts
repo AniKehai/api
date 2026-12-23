@@ -28,12 +28,16 @@ export async function checkGuildMembership(
     userId: string,
     botToken: string,
 ): Promise<boolean | null> {
-    if (!guildId || !botToken) return null;
+    const token = botToken?.trim();
+    if (!guildId || !token) {
+        console.error("[membership] Missing Worker guild ID or bot token");
+        return null;
+    }
     try {
         const res = await fetch(
             `https://discord.com/api/v10/guilds/${guildId}/members/${userId}`,
             {
-                headers: { Authorization: `Bot ${botToken}` },
+                headers: { Authorization: `Bot ${token}` },
                 signal: AbortSignal.timeout(5000),
             },
         );
@@ -43,8 +47,9 @@ export async function checkGuildMembership(
             // Only Unknown Member is a definitive negative.
             if (body.code === 10007) return false;
         }
+        console.warn("[membership] Discord lookup returned HTTP", res.status);
     } catch {
-        // Leave the lookup pending for the bot.
+        console.warn("[membership] Discord lookup timed out or failed");
     }
     return null;
 }
