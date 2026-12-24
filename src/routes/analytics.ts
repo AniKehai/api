@@ -60,13 +60,14 @@ export async function getPublicStatsHandler(
     const env = c.env;
 
     const data = await withDb(env, async (db: Db) => {
-        const today = getDailyKey(new Date());
         const weekAgo = new Date();
+        const today = getDailyKey(weekAgo);
         weekAgo.setUTCDate(weekAgo.getUTCDate() - 6);
         const weekAgoKey = getDailyKey(weekAgo);
 
         const [totals] = await db
             .select({
+                totalInstalls: sql<number>`(select count(*)::int from ${schema.installHeartbeats})`,
                 dailyActiveUsers: sql<number>`count(*) filter (where ${schema.dailyActiveInstalls.dateUtc} = ${today})::int`,
                 weeklyActiveUsers: sql<number>`count(distinct ${schema.dailyActiveInstalls.installId})::int`,
             })

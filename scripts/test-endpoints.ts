@@ -72,17 +72,24 @@ await runStep("POST /v1/analytics/ping -> 204", async () => {
     assert(res.status === 204, `Expected 204, got ${res.status}`);
 });
 
-await runStep("GET /v1/stats -> 200 with DAU/WAU >= 1", async () => {
+await runStep("GET /v1/stats -> reports installs and activity", async () => {
     const res = await fetch(`${API_URL}/v1/stats`);
     const body = (await res.json()) as {
+        totalInstalls?: number;
         dailyActiveUsers?: number;
         weeklyActiveUsers?: number;
     };
     assert(res.status === 200, `Expected 200, got ${res.status}`);
-    assert(
-        (body.dailyActiveUsers ?? 0) >= 1,
-        `Expected dailyActiveUsers >= 1, got ${JSON.stringify(body)}`,
-    );
+    for (const key of [
+        "totalInstalls",
+        "dailyActiveUsers",
+        "weeklyActiveUsers",
+    ] as const) {
+        assert(
+            Number.isSafeInteger(body[key]) && (body[key] ?? 0) >= 1,
+            `Invalid ${key}: ${JSON.stringify(body)}`,
+        );
+    }
 });
 
 // 3. Changelogs (Admin Auth, Create, List, ETag 304)

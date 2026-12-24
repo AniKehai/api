@@ -22,7 +22,7 @@ All under `/v1/`:
 | POST   | `/watch-time/sync`       | JWT       | Sync watch time (rate limited)           |
 | GET    | `/leaderboard`           | —         | Public leaderboard (opt-in + guild only) |
 | POST   | `/analytics/ping`        | —         | Daily installation statistics            |
-| GET    | `/stats`                 | —         | Public DAU/WAU                           |
+| GET    | `/stats`                 | —         | Reporting installs and daily/weekly use  |
 | GET    | `/changelogs`            | —         | List changelogs                          |
 | POST   | `/changelogs`            | Admin Key | Create changelog + Discord webhook       |
 | GET    | `/bot/users/:id/stats`   | Bot Key   | Bot: user stats                          |
