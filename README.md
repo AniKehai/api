@@ -1,6 +1,6 @@
 # AniKehai API
 
-Stateless Cloudflare Worker API (Hono + Drizzle ORM + Supabase Postgres via Hyperdrive) serving the AniKehai browser extension, anikehai.vercel.app, and the server-exclusive AniKehai Discord bot.
+Stateless Cloudflare Worker API (Hono + Drizzle ORM + Supabase Postgres via Hyperdrive) serving the AniKehai browser extension, anikehai.app, and the server-exclusive AniKehai Discord bot.
 
 ## Stack
 
@@ -21,7 +21,7 @@ All under `/v1/`:
 | GET    | `/users/me/stats`        | JWT       | Guild-gated user stats                   |
 | POST   | `/watch-time/sync`       | JWT       | Sync watch time (rate limited)           |
 | GET    | `/leaderboard`           | —         | Public leaderboard (opt-in + guild only) |
-| POST   | `/analytics/ping`        | —         | Anonymous extension heartbeat            |
+| POST   | `/analytics/ping`        | —         | Daily installation statistics            |
 | GET    | `/stats`                 | —         | Public DAU/WAU                           |
 | GET    | `/changelogs`            | —         | List changelogs                          |
 | POST   | `/changelogs`            | Admin Key | Create changelog + Discord webhook       |

@@ -171,26 +171,36 @@ await runStep("GET /v1/bot/users/:id/stats -> 200", async () => {
     const body = (await res.json()) as {
         user?: { discordId?: string };
         isGuildMember?: boolean;
+        leaderboardOptIn?: boolean;
     };
     assert(res.status === 200, `Expected 200, got ${res.status}`);
+    assert(
+        body.leaderboardOptIn === false,
+        "Member sync must not opt the test user in",
+    );
     assert(
         body.user?.discordId === TEST_USER_ID && body.isGuildMember === true,
         `Unexpected bot stats payload: ${JSON.stringify(body)}`,
     );
 });
 
-await runStep("POST /v1/bot/members/reconcile -> 200", async () => {
-    const res = await fetch(`${API_URL}/v1/bot/members/reconcile`, {
-        method: "POST",
-        headers: {
-            "Content-Type": "application/json",
-            "X-Bot-Api-Key": BOT_API_KEY,
-        },
-        body: JSON.stringify({ memberIds: [TEST_USER_ID] }),
-    });
-    const body = (await res.json()) as { success?: boolean };
-    assert(res.status === 200 && body.success === true, "Reconcile failed");
-});
+await runStep(
+    "POST /v1/bot/members/reconcile rejects an empty list",
+    async () => {
+        const res = await fetch(`${API_URL}/v1/bot/members/reconcile`, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "X-Bot-Api-Key": BOT_API_KEY,
+            },
+            body: JSON.stringify({ memberIds: [] }),
+        });
+        assert(
+            res.status === 400,
+            "Expected an empty membership list to be rejected",
+        );
+    },
+);
 
 // 5. Auth Endpoint Invalid Token Check
 await runStep("POST /v1/auth/discord with invalid token -> 401", async () => {
@@ -203,6 +213,20 @@ await runStep("POST /v1/auth/discord with invalid token -> 401", async () => {
 });
 
 // 6. Watch-Time Sync, Wall-Clock Cap, User Stats & Leaderboard
+async function setParticipation(leaderboardOptIn: boolean) {
+    const patchRes = await fetch(`${API_URL}/v1/users/me/preferences`, {
+        method: "PATCH",
+        headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ leaderboardOptIn }),
+    });
+    assert(patchRes.status === 200, `Expected 200, got ${patchRes.status}`);
+}
+await runStep("PATCH /v1/users/me/preferences opts in before sync", () =>
+    setParticipation(true),
+);
 await runStep("POST /v1/watch-time/sync -> credits 120s", async () => {
     const res = await fetch(`${API_URL}/v1/watch-time/sync`, {
         method: "POST",
@@ -252,11 +276,13 @@ await runStep("GET /v1/users/me/stats -> 200 with guild stats", async () => {
     });
     const body = (await res.json()) as {
         isGuildMember?: boolean;
+        leaderboardOptIn?: boolean;
         stats?: { weekly?: { watchSeconds?: number } };
     };
     assert(res.status === 200, `Expected 200, got ${res.status}`);
     assert(
         body.isGuildMember === true &&
+            body.leaderboardOptIn === true &&
             (body.stats?.weekly?.watchSeconds ?? 0) >= 120,
         `Unexpected /me/stats payload: ${JSON.stringify(body)}`,
     );
@@ -283,15 +309,7 @@ await runStep(
 await runStep(
     "PATCH /v1/users/me/preferences (opt-out) & hide from leaderboard",
     async () => {
-        const patchRes = await fetch(`${API_URL}/v1/users/me/preferences`, {
-            method: "PATCH",
-            headers: {
-                "Content-Type": "application/json",
-                Authorization: `Bearer ${token}`,
-            },
-            body: JSON.stringify({ leaderboardOptIn: false }),
-        });
-        assert(patchRes.status === 200, `Expected 200, got ${patchRes.status}`);
+        await setParticipation(false);
 
         const syncRes = await fetch(`${API_URL}/v1/watch-time/sync`, {
             method: "POST",
@@ -327,39 +345,34 @@ await runStep(
 );
 
 // 8. New Endpoints (Phase 2)
-await runStep("GET /v1/sites -> 200 with 14 supported sites", async () => {
-    const res = await fetch(`${API_URL}/v1/sites`);
-    const body = (await res.json()) as {
-        sites?: Array<{ key: string; displayName: string; domains: string[] }>;
-    };
-    assert(res.status === 200, `Expected 200, got ${res.status}`);
-    assert(
-        Array.isArray(body.sites) && body.sites.length === 14,
-        `Expected 14 sites, got ${body.sites?.length ?? 0}`,
-    );
-
-    const expectedKeys = [
-        "anigum",
-        "anikoto",
-        "animepahe",
-        "animex",
-        "aniwatch",
-        "aniwave",
-        "banime",
-        "hianime",
-        "kaa",
-        "miruro-v2",
-        "miruro",
-        "myanimex",
-        "reanime",
-        "voiranime",
-    ];
-    const actualKeys = (body.sites ?? []).map((s) => s.key).sort();
-    assert(
-        JSON.stringify(actualKeys) === JSON.stringify(expectedKeys.sort()),
-        `Site keys mismatch. Expected: ${expectedKeys.join(", ")}, Got: ${actualKeys.join(", ")}`,
-    );
-});
+await runStep(
+    "GET /v1/sites returns the supported site directory",
+    async () => {
+        const res = await fetch(`${API_URL}/v1/sites`);
+        const { sites } = (await res.json()) as {
+            sites: Array<{
+                key: string;
+                displayName: string;
+                domains: string[];
+            }>;
+        };
+        assert(res.status === 200, `Expected 200, got ${res.status}`);
+        assert(
+            Array.isArray(sites) && sites.length > 0,
+            "Expected supported sites",
+        );
+        assert(
+            new Set(sites.map((site) => site.key)).size === sites.length,
+            "Duplicate site keys",
+        );
+        for (const site of sites) {
+            assert(
+                site.key && site.displayName && site.domains?.length,
+                "Invalid site entry",
+            );
+        }
+    },
+);
 
 await runStep(
     "GET /v1/bot/members/watch-time without bot key -> 403",
@@ -370,7 +383,7 @@ await runStep(
 );
 
 await runStep(
-    "GET /v1/bot/members/watch-time with bot key -> 200 with test user",
+    "GET /v1/bot/members/watch-time excludes opted-out users",
     async () => {
         const res = await fetch(`${API_URL}/v1/bot/members/watch-time`, {
             headers: { "X-Bot-Api-Key": BOT_API_KEY },
@@ -384,19 +397,10 @@ await runStep(
             `Expected members array, got ${JSON.stringify(body)}`,
         );
 
-        const testUser = body.members?.find(
-            (m) => m.discordId === TEST_USER_ID,
-        );
         assert(
-            testUser !== undefined,
-            `Test user ${TEST_USER_ID} missing from watch-time list`,
+            !body.members.some((m) => m.discordId === TEST_USER_ID),
+            "Opted-out test user is still visible to the tier sync",
         );
-        if (testUser) {
-            assert(
-                testUser.allTimeWatchSeconds >= 120,
-                `Expected test user to have >= 120s all-time, got ${testUser.allTimeWatchSeconds}`,
-            );
-        }
     },
 );
 

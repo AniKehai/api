@@ -75,6 +75,7 @@ botRoute.post(
                 .values({
                     discordId,
                     username: username ?? "unknown",
+                    leaderboardOptIn: false,
                     globalName,
                     avatarHash,
                     isGuildMember,

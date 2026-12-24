@@ -69,7 +69,12 @@ authRoute.post("/discord", zValidator("json", discordAuthSchema), async (c) => {
                   };
         const [saved] = await db
             .insert(schema.users)
-            .values({ discordId: discordUser.id, ...profile, ...membership })
+            .values({
+                discordId: discordUser.id,
+                ...profile,
+                ...membership,
+                leaderboardOptIn: false,
+            })
             .onConflictDoUpdate({
                 target: schema.users.discordId,
                 set: {

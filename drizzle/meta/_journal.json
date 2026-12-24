@@ -29,6 +29,13 @@
       "when": 1797931111790,
       "tag": "0003_pending_tier",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798090042955,
+      "tag": "0004_leaderboard_opt_in_default",
+      "breakpoints": true
     }
   ]
 }

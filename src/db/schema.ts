@@ -20,7 +20,9 @@ export const users = pgTable(
         username: text("username").notNull(),
         globalName: text("global_name"),
         avatarHash: text("avatar_hash"),
-        leaderboardOptIn: boolean("leaderboard_opt_in").notNull().default(true),
+        leaderboardOptIn: boolean("leaderboard_opt_in")
+            .notNull()
+            .default(false),
         isGuildMember: boolean("is_guild_member").notNull().default(false),
         guildCheckedAt: timestamp("guild_checked_at", { withTimezone: true }),
         pendingTierSeconds: integer("pending_tier_seconds"),

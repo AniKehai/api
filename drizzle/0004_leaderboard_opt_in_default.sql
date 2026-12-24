@@ -1,0 +1,1 @@
+ALTER TABLE "users" ALTER COLUMN "leaderboard_opt_in" SET DEFAULT false;
